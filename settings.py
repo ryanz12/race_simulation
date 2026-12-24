@@ -1,0 +1,8 @@
+WIDTH = 1920 
+HEIGHT = 1080
+FPS = 60
+TITLE = "Race simulation"
+
+BACKGROUND_COLOR = (30, 30, 30)
+TRACK_COLOR = (100, 100, 100)
+CAR_COLOR = (255, 0, 0)
