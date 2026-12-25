@@ -21,13 +21,8 @@ def main():
 
         screen.fill(settings.BACKGROUND_COLOR)
 
-        pygame.draw.lines(
-            screen,
-            settings.TRACK_COLOR,
-            True,
-            [(round(float(x)), round(float(y))) for x, y in track.get_track()],
-            3
-        )
+        pygame.draw.polygon(screen, settings.TRACK_COLOR, track._outer_track)
+        pygame.draw.polygon(screen, settings.BACKGROUND_COLOR, track._inner_track)
         pygame.display.flip()
         clock.tick(settings.FPS)
 

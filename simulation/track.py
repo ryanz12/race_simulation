@@ -1,6 +1,8 @@
+import math
 import numpy as np
 import numpy.typing as npt
 
+from settings import TRACK_WIDTH
 from simulation import circuit_map
 
 type Vector = npt.NDArray[np.float64]
@@ -20,10 +22,25 @@ def catmull_rom(p0: Vector, p1: Vector, p2: Vector, p3: Vector, t: float) -> Vec
     )
 
 
+def catmull_rom_derivative(p0: Vector, p1: Vector, p2: Vector, p3: Vector, t: float) -> Vector:
+    """Calculate the derivative vectors of the splines
+    """
+    return 0.5 * (
+        (-p0 + p2)
+        + 2 * (2*p0 - 5*p1 + 4*p2 - p3) * t
+        + 3 * (-p0 + 3*p1 - 3*p2 + p3) * t**2
+    )
+
+
 class Track:
+
     def __init__(self) -> None:
         self._track = []
         self._outline_points = circuit_map.map
+        self._outer_track = []
+        self._inner_track = []
+        self._headings = []
+
 
     def generate_track(self) -> None:
         """Generate 100 points on the track for every spline defined by outline points
@@ -31,6 +48,11 @@ class Track:
         Preconditions:
           - len(self._outline_points) >= 4
         """
+        self._track.clear()
+        self._outer_track.clear()
+        self._inner_track.clear()
+        self._headings.clear()
+
         n_points = len(self._outline_points)
 
         for i in range(n_points):
@@ -39,9 +61,24 @@ class Track:
             p2 = np.array(self._outline_points[(i+2) % n_points])
             p3 = np.array(self._outline_points[(i+3) % n_points])
 
-            for t in np.linspace(0, 1, 100):
-                self._track.append(catmull_rom(p0, p1, p2, p3, t))
+            for t in np.linspace(0, 1, 100, endpoint=False):
+                point = catmull_rom(p0, p1, p2, p3, t)
+                self._track.append(point)
+
+                tangent = catmull_rom_derivative(p0, p1, p2, p3, t)
+                tangent /= np.linalg.norm(tangent)
+
+                normal = np.array([-tangent[1], tangent[0]])
+                heading = math.atan2(tangent[1], tangent[0])
+
+                self._outer_track.append(point - normal * (TRACK_WIDTH / 2))
+                self._inner_track.append(point + normal * (TRACK_WIDTH / 2))
+                self._headings.append(heading)
 
 
-    def get_track(self) -> list[Vector]:
-        return self._track
+    def get_track(self) -> tuple[list[Vector], list[Vector], list[Vector]]:
+        return (self._track, self._outer_track, self._inner_track)
+
+
+    def get_headings(self) -> list[float]:
+        return self._headings
