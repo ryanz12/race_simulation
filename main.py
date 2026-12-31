@@ -1,5 +1,6 @@
 import pygame
 import settings
+import numpy as np
 from simulation.render import draw_car
 from simulation.car import Car
 import simulation.track
@@ -10,9 +11,11 @@ track.generate_track()
 t, outer_track, inner_track = track.get_track()
 headings = track.get_headings()
 
-x, y = t[105]
-car = Car(x, y)
-car.angle = headings[105]
+spawn_index = 105
+spawn_x, spawn_y = t[spawn_index]
+spawn_angle = headings[105]
+
+car = Car(spawn_x, spawn_y, spawn_angle)
 
 def main():
     pygame.init()
@@ -37,14 +40,19 @@ def main():
         else:
             car.brake(dt)
 
-
         steering = int(keys[pygame.K_d]) - int(keys[pygame.K_a])
         car.steer(steering, dt)
         car.update(dt)
 
+        center = np.array([car.x, car.y])
+        on_track = track.is_on_track(center, car.get_corners())
+
+        if not on_track:
+            car.reset(spawn_x, spawn_y, spawn_angle)
+
         screen.fill(settings.BACKGROUND_COLOR)
 
-        ### RENDERING
+        ### RENDERING ###
         # Track
         pygame.draw.polygon(screen, settings.TRACK_COLOR, outer_track)
         pygame.draw.polygon(screen, settings.BACKGROUND_COLOR, inner_track)

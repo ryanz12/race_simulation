@@ -1,10 +1,8 @@
 import math
+import numpy as np
 
-ACCELERATION = 100
-BRAKING = 200
-MAX_SPEED = 350
-MAX_STEERING_ANGLE = math.radians(15)
-WHEELBASE = 30
+from settings import *
+from simulation.types import Vector
 
 class Car:
     x: float
@@ -13,29 +11,83 @@ class Car:
     angular_velocity: float
     angle: float
 
-    def __init__(self, x, y):
+    def __init__(self, x: float, y: float, angle: float) -> None:
+        self.reset(x, y, angle)
+
+    def reset(self, x: float, y: float, angle: float) -> None:
         self.x = x
         self.y = y
-        self.velocity = 0
-        self.angle = 0
-        self.angular_velocity = 0
+        self.angle = angle
+        self.velocity = 0.0
+        self.angular_velocity = 0.0
 
-    def accelerate(self, dt):
+    def accelerate(self, dt: float) -> None:
         self.velocity += ACCELERATION * dt
         self.velocity = min(self.velocity, MAX_SPEED)
 
-    def brake(self, dt):
+
+    def brake(self, dt: float) -> None:
         self.velocity -= BRAKING * dt
         self.velocity = max(0, self.velocity)
 
-    def steer(self, direction: float, dt):
+
+    def steer(self, direction: float, dt: float) -> None:
         steering_angle = direction * MAX_STEERING_ANGLE
 
         self.angular_velocity = (
             self.velocity / WHEELBASE * math.tan(steering_angle)
         )
 
-    def update(self, dt):
+
+    def update(self, dt: float) -> None:
         self.x += self.velocity * math.cos(self.angle) * dt
         self.y += self.velocity * math.sin(self.angle) * dt
         self.angle += self.angular_velocity * dt
+
+
+    def get_corners(self) -> list[Vector]:
+        """
+        (1) FRONT RIGHT             (4) BACK RIGHT
+        ------------------------------
+        |                            |
+        |            CAR             |
+        |                            |
+        |                            |
+        ------------------------------
+        (2) FRONT LEFT              (3) BACK LEFT
+        """
+        center = np.array([self.x, self.y])
+
+        forward = np.array([
+            math.cos(self.angle),
+            math.sin(self.angle)
+        ])
+
+        normal = np.array([-forward[1], forward[0]])
+
+        front_right = (
+            center
+            + forward * (CAR_LENGTH / 2)
+            + normal * (CAR_WIDTH / 2)
+        )
+
+        front_left = (
+            center
+            + forward * (CAR_LENGTH / 2)
+            - normal * (CAR_WIDTH / 2)
+        )
+
+        back_left = (
+            center
+            - forward * (CAR_LENGTH / 2)
+            - normal * (CAR_WIDTH / 2)
+        )
+
+        back_right = (
+            center
+            - forward * (CAR_LENGTH / 2)
+            + normal * (CAR_WIDTH / 2)
+        )
+
+        return [front_right, front_left, back_left, back_right]
+

@@ -1,11 +1,11 @@
 import math
 import numpy as np
-import numpy.typing as npt
 
 from settings import TRACK_WIDTH
 from simulation import circuit_map
+from simulation.geometry import bounding_box, overlaps, point_in_polygon, polygon_edges, segments_intersect
+from simulation.types import Vector
 
-type Vector = npt.NDArray[np.float64]
 
 def catmull_rom(p0: Vector, p1: Vector, p2: Vector, p3: Vector, t: float) -> Vector:
     """Use the uniform catmull rom technique to generate points along a spline
@@ -40,6 +40,8 @@ class Track:
         self._outer_track = []
         self._inner_track = []
         self._headings = []
+        self.track_edges = []
+        self.track_edge_boxes = []
 
 
     def generate_track(self) -> None:
@@ -75,6 +77,9 @@ class Track:
                 self._inner_track.append(point + normal * (TRACK_WIDTH / 2))
                 self._headings.append(heading)
 
+        self.track_edges = polygon_edges(self._outer_track) + polygon_edges(self._inner_track)
+        self.track_edge_boxes = [bounding_box(list(edge)) for edge in self.track_edges]
+
 
     def get_track(self) -> tuple[list[Vector], list[Vector], list[Vector]]:
         return (self._track, self._outer_track, self._inner_track)
@@ -82,3 +87,31 @@ class Track:
 
     def get_headings(self) -> list[float]:
         return self._headings
+
+
+    def intersects_boundary(self, corners: list[Vector]) -> bool:
+        edges = polygon_edges(corners)
+        car_box = bounding_box(corners) # min x, y; max x, y
+
+        for edge, box in zip(self.track_edges, self.track_edge_boxes):
+            # Check if boxes overlap
+            overlap_x = overlaps(car_box[0], car_box[2], box[0], box[2])
+            overlap_y = overlaps(car_box[1], car_box[3], box[1], box[3])
+
+            if overlap_x and overlap_y:
+                for y in edges:
+                    if segments_intersect(edge[0], edge[1], y[0], y[1]):
+                        return True
+
+        return False
+
+
+    def is_on_track(self, center: Vector, corners: list[Vector]) -> bool:
+        if (
+            not self.intersects_boundary(corners)
+            and point_in_polygon(center, self._outer_track)
+            and not point_in_polygon(center, self._inner_track)
+        ):
+            return True
+
+        return False
