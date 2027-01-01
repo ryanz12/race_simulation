@@ -10,6 +10,7 @@ class Car:
     velocity: float
     angular_velocity: float
     angle: float
+    sensor_angles = [-90, -45, 0, 45, 90]
 
     def __init__(self, x: float, y: float, angle: float) -> None:
         self.reset(x, y, angle)
@@ -91,3 +92,16 @@ class Car:
 
         return [front_right, front_left, back_left, back_right]
 
+
+    def get_sensor_rays(self) -> list[tuple[Vector, Vector]]:
+        sensor_rays: list[tuple[Vector, Vector]] = []
+        center = np.array([self.x, self.y])
+
+        for ray in self.sensor_angles:
+            ray_angle = self.angle + math.radians(ray)
+            d = np.array([math.cos(ray_angle), math.sin(ray_angle)])
+            endpoint = center + MAX_SENSOR_RANGE * d
+
+            sensor_rays.append((center, endpoint))
+
+        return sensor_rays

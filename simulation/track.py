@@ -3,7 +3,7 @@ import numpy as np
 
 from settings import TRACK_WIDTH
 from simulation import circuit_map
-from simulation.geometry import bounding_box, overlaps, point_in_polygon, polygon_edges, segments_intersect
+from simulation.geometry import bounding_box, intersection_parameter, overlaps, point_in_polygon, polygon_edges, segments_intersect
 from simulation.types import Vector
 
 
@@ -42,7 +42,7 @@ class Track:
         self._inner_track = []
         self._headings = []
         self._track_edges = []
-        self._track_edge_boxes = []
+        self._track_edge_boxes = np.empty((0, 4), dtype=np.float64)
         self._checkpoints = []
 
 
@@ -80,7 +80,9 @@ class Track:
                 self._headings.append(heading)
 
         self._track_edges = polygon_edges(self._outer_track) + polygon_edges(self._inner_track)
-        self._track_edge_boxes = [bounding_box(list(edge)) for edge in self._track_edges]
+        self._track_edge_boxes = np.array(
+            [bounding_box(list(edge)) for edge in self._track_edges]
+        )
 
 
     def generate_checkpoints(self) -> None:
@@ -126,3 +128,25 @@ class Track:
             return True
 
         return False
+
+
+    def raycast(self, start: Vector, end: Vector) -> float:
+        min_t: float = 1.0
+        boxes = self._track_edge_boxes
+        min_x, min_y, max_x, max_y = bounding_box([start, end])
+
+        mask = (
+            (boxes[:, 0] <= max_x)
+            & (boxes[:, 2] >= min_x)
+            & (boxes[:, 1] <= max_y)
+            & (boxes[:, 3] >= min_y)
+        )
+
+        for i in np.flatnonzero(mask):
+            edge = self._track_edges[i]
+
+            t = intersection_parameter(start, end, edge[0], edge[1])
+            if t is not None and t < min_t:
+                min_t = t
+
+        return min_t

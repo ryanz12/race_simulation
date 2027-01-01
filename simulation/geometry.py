@@ -1,3 +1,4 @@
+import numpy as np
 from simulation.types import Vector
 
 def cross(a: Vector, b: Vector) -> float:
@@ -38,6 +39,27 @@ def segments_intersect(a: Vector, b: Vector, c: Vector, d: Vector) -> bool:
     u = cross((c-a), r) / cross(r, s)
 
     return 0 <= t <= 1 and 0 <= u <= 1
+
+
+def intersection_parameter(a: Vector, b: Vector, c: Vector, d: Vector) -> float | None:
+    if not segments_intersect(a, b, c, d):
+        return None
+
+    r = b - a
+    s = d - c
+    denominator = cross(r, s)
+
+    if denominator != 0:
+        return cross(c - a, s) / denominator
+
+    # Collinear overlapping segments
+    if np.dot(r, r) == 0:
+        return 0.0
+
+    t_c = np.dot(c - a, r) / np.dot(r, r)
+    t_d = np.dot(d - a, r) / np.dot(r, r)
+
+    return max(0.0, min(t_c, t_d))
 
 
 def polygon_edges(points: list[Vector]) -> list[tuple[Vector, Vector]]:
