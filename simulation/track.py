@@ -33,6 +33,7 @@ def catmull_rom_derivative(p0: Vector, p1: Vector, p2: Vector, p3: Vector, t: fl
 
 
 class Track:
+    _num_checkpoints = 5
 
     def __init__(self) -> None:
         self._track = []
@@ -40,8 +41,9 @@ class Track:
         self._outer_track = []
         self._inner_track = []
         self._headings = []
-        self.track_edges = []
-        self.track_edge_boxes = []
+        self._track_edges = []
+        self._track_edge_boxes = []
+        self._checkpoints = []
 
 
     def generate_track(self) -> None:
@@ -77,23 +79,32 @@ class Track:
                 self._inner_track.append(point + normal * (TRACK_WIDTH / 2))
                 self._headings.append(heading)
 
-        self.track_edges = polygon_edges(self._outer_track) + polygon_edges(self._inner_track)
-        self.track_edge_boxes = [bounding_box(list(edge)) for edge in self.track_edges]
+        self._track_edges = polygon_edges(self._outer_track) + polygon_edges(self._inner_track)
+        self._track_edge_boxes = [bounding_box(list(edge)) for edge in self._track_edges]
+
+
+    def generate_checkpoints(self) -> None:
+        self._checkpoints.clear()
+
+        for i in range(0, len(self._track), len(self._track) // self._num_checkpoints):
+            self._checkpoints.append((self._inner_track[i], self._outer_track[i]))
 
 
     def get_track(self) -> tuple[list[Vector], list[Vector], list[Vector]]:
         return (self._track, self._outer_track, self._inner_track)
 
-
     def get_headings(self) -> list[float]:
         return self._headings
+
+    def get_checkpoints(self) -> list[tuple[Vector, Vector]]:
+        return self._checkpoints
 
 
     def intersects_boundary(self, corners: list[Vector]) -> bool:
         edges = polygon_edges(corners)
         car_box = bounding_box(corners) # min x, y; max x, y
 
-        for edge, box in zip(self.track_edges, self.track_edge_boxes):
+        for edge, box in zip(self._track_edges, self._track_edge_boxes):
             # Check if boxes overlap
             overlap_x = overlaps(car_box[0], car_box[2], box[0], box[2])
             overlap_y = overlaps(car_box[1], car_box[3], box[1], box[3])
