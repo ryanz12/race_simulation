@@ -3,11 +3,13 @@ import settings
 from simulation.render import draw_car
 from simulation.simulation import Simulation
 from simulation.observation import get_observation
-from simulation.controller import get_action
+from ai.network import NeuralNetwork
 
 
 def main():
     sim = Simulation()
+    brain = NeuralNetwork()
+    brain.load("models/run_02.npz")
 
     pygame.init()
     screen = pygame.display.set_mode(
@@ -21,14 +23,18 @@ def main():
     observation = get_observation(sim.car, sim.track)
 
     while running:
-        dt = clock.tick(settings.FPS) / 1000
+        clock.tick(settings.FPS)
+        dt = 1 / 60
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
 
-        action = get_action(observation)
+        action = brain.get_action(observation)
         sim.step(action, dt)
+
+        if sim.crashed:
+            sim.reset()
 
         observation = get_observation(sim.car, sim.track)
 

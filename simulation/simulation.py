@@ -26,6 +26,7 @@ class Simulation:
         self.lap_started: bool = False
         self.laps_completed: int = 0
         self.lap_time: float = 0.0
+        self.crashed: bool = False
 
     def step(self, action: tuple[bool, float], dt: float) -> None:
         if self.lap_started:
@@ -50,6 +51,7 @@ class Simulation:
             if self.next_checkpoint == 0:
                 if self.lap_started:
                     self.laps_completed += 1
+                    print(self.lap_time)
                     # Save lap speed
                     self.lap_time = 0.0
                 else:
@@ -60,7 +62,7 @@ class Simulation:
         on_track = self.track.is_on_track(current_pos, self.car.get_corners())
 
         if not on_track:
-            self.reset()
+            self.crashed = True
 
     def reset(self) -> None:
         self.car.reset(self.spawn_x, self.spawn_y, self.spawn_angle)
@@ -68,3 +70,4 @@ class Simulation:
         self.laps_completed = 0
         self.lap_started = False
         self.lap_time = 0.0
+        self.crashed = False

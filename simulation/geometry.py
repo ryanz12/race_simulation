@@ -1,4 +1,5 @@
 import numpy as np
+import numpy.typing as npt
 from simulation.types import Vector
 
 def cross(a: Vector, b: Vector) -> float:
@@ -6,6 +7,9 @@ def cross(a: Vector, b: Vector) -> float:
     """
 
     return a[0] * b[1] - a[1] * b[0]
+
+def cross_batch(a: npt.NDArray[np.float64], b: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
 
 
 def overlaps(a: float, b: float, c: float, d: float) -> bool:
@@ -83,20 +87,35 @@ def bounding_box(points: list[Vector]) -> tuple[float, float, float, float]:
     return (min_x, min_y, max_x, max_y)
 
 
-def point_in_polygon(point: Vector, polygon: list[Vector]) -> bool:
+def point_in_polygon(point: Vector, edges: npt.NDArray[np.float64]) -> bool:
     """Check if point is in polygon by casting a ray and counting intersections
     """
     x, y = point
-    intersections = 0
 
-    for a, b in polygon_edges(polygon):
-        if (a[1] > y) != (b[1] > y):
+    a = edges[:, 0]
+    b = edges[:, 1]
 
-            t = (y - a[1]) / (b[1] - a[1])
+    mask = (a[:, 1] > y) != (b[:, 1] > y)
 
-            intersection_x = a[0] + t * (b[0] - a[0])
+    a = a[mask]
+    b = b[mask]
 
-            if intersection_x > x:
-                intersections += 1
+    t = (y - a[:, 1]) / (b[:, 1] - a[:, 1])
 
-    return intersections % 2 == 1
+    intersection_x = (
+        a[:, 0] + t * (b[:, 0] - a[:, 0])
+    )
+
+    return bool(np.count_nonzero(intersection_x > x) % 2)
+
+def project_onto_segment(p: Vector, a: Vector, b: Vector) -> tuple[Vector, float]:
+    d = b - a
+    length_sq = np.dot(d, d)
+
+    if length_sq == 0:
+        return a, 0
+
+    t = max(min(np.dot((p - a), d) / length_sq, 1), 0)
+    projected_point = a + t * d
+
+    return projected_point, t

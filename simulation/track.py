@@ -3,7 +3,7 @@ import numpy as np
 
 from settings import TRACK_WIDTH
 from simulation import circuit_map
-from simulation.geometry import bounding_box, intersection_parameter, overlaps, point_in_polygon, polygon_edges, segments_intersect
+from simulation.geometry import bounding_box, cross_batch, intersection_parameter, overlaps, point_in_polygon, polygon_edges, project_onto_segment, segments_intersect
 from simulation.types import Vector
 
 
@@ -44,6 +44,9 @@ class Track:
         self._track_edges = []
         self._track_edge_boxes = np.empty((0, 4), dtype=np.float64)
         self._checkpoints = []
+        self._segment_lengths = []
+        self._cumulative_distances = []
+        self._track_length = 0
 
 
     def generate_track(self) -> None:
@@ -79,10 +82,18 @@ class Track:
                 self._inner_track.append(point + normal * (TRACK_WIDTH / 2))
                 self._headings.append(heading)
 
-        self._track_edges = polygon_edges(self._outer_track) + polygon_edges(self._inner_track)
+        self._outer_edges = np.array(polygon_edges(self._outer_track))
+        self._inner_edges = np.array(polygon_edges(self._inner_track))
+
+        self._track_edges = np.concatenate(
+            (self._outer_edges, self._inner_edges),
+            axis=0
+        )
         self._track_edge_boxes = np.array(
             [bounding_box(list(edge)) for edge in self._track_edges]
         )
+
+        self.calculate_track_distances()
 
 
     def generate_checkpoints(self) -> None:
@@ -90,6 +101,112 @@ class Track:
 
         for i in range(0, len(self._track), len(self._track) // self._num_checkpoints):
             self._checkpoints.append((self._inner_track[i], self._outer_track[i]))
+
+
+    def calculate_track_distances(self) -> None:
+        self._segment_starts = np.array(self._track)
+        self._segment_ends = np.roll(self._segment_starts, -1, axis=0)
+
+        self._segment_vectors = (self._segment_ends - self._segment_starts)
+        self._segment_lengths = np.linalg.norm(self._segment_vectors, axis=1)
+        self._cumulative_distances = np.concatenate((
+            [0.0], np.cumsum(self._segment_lengths[:-1])
+        ))
+        self._track_length = float(np.sum(self._segment_lengths))
+
+
+    def _candidate_edges(self, points: list[Vector]):
+        boxes = self._track_edge_boxes
+        min_x, min_y, max_x, max_y = bounding_box(points)
+
+        mask = (
+            (boxes[:, 0] <= max_x)
+            & (boxes[:, 2] >= min_x)
+            & (boxes[:, 1] <= max_y)
+            & (boxes[:, 3] >= min_y)
+        )
+
+        return self._track_edges[mask]
+
+
+    def intersects_boundary(self, corners: list[Vector]) -> bool:
+        car_edges = polygon_edges(corners)
+
+        for a, b in self._candidate_edges(corners):
+            for c, d in car_edges:
+                if segments_intersect(a, b, c, d):
+                    return True
+        return False
+
+
+    def is_on_track(self, center: Vector, corners: list[Vector]) -> bool:
+        if (
+            not self.intersects_boundary(corners)
+            and point_in_polygon(center, self._outer_edges)
+            and not point_in_polygon(center, self._inner_edges)
+        ):
+            return True
+
+        return False
+
+
+    def raycast(self, start: Vector, end: Vector) -> float:
+        min_t: float = 1.0
+
+        edges = self._candidate_edges([start, end])
+        r = end - start
+        s = edges[:, 1] - edges[:, 0]
+        q = edges[:, 0] - start
+
+        denominator = cross_batch(r, s)
+        mask = denominator != 0
+        t = cross_batch(q[mask], s[mask]) / denominator[mask]
+        u = cross_batch(q[mask], r) / denominator[mask]
+
+        valid = (
+            (t >= 0) & (t <= 1)
+            & (u >= 0) & (u <= 1)
+        )
+        min_t = float(t[valid].min(initial=1.0))
+        for a, b in edges[~mask]:
+            hit = intersection_parameter(start, end, a, b)
+
+            if hit is not None:
+                min_t = min(min_t, hit)
+
+        return min_t
+
+
+    def get_progress(self, position: Vector) -> float:
+        displacements = position - self._segment_starts
+
+        numerator = np.sum(
+            displacements * self._segment_vectors,
+            axis = 1
+        )
+        denominator = self._segment_lengths ** 2
+
+        t = np.divide(
+            numerator,
+            denominator,
+            out=np.zeros_like(numerator),
+            where=denominator != 0
+        )
+
+        t = np.clip(t, 0, 1)
+
+        projections = (
+            self._segment_starts
+            + t[:, None] * self._segment_vectors
+        )
+
+        distances = np.linalg.norm(position - projections, axis=1)
+        i = np.argmin(distances)
+
+        return float(
+            self._cumulative_distances[i]
+            + t[i] * self._segment_lengths[i]
+        )
 
 
     def get_track(self) -> tuple[list[Vector], list[Vector], list[Vector]]:
@@ -101,52 +218,5 @@ class Track:
     def get_checkpoints(self) -> list[tuple[Vector, Vector]]:
         return self._checkpoints
 
-
-    def intersects_boundary(self, corners: list[Vector]) -> bool:
-        edges = polygon_edges(corners)
-        car_box = bounding_box(corners) # min x, y; max x, y
-
-        for edge, box in zip(self._track_edges, self._track_edge_boxes):
-            # Check if boxes overlap
-            overlap_x = overlaps(car_box[0], car_box[2], box[0], box[2])
-            overlap_y = overlaps(car_box[1], car_box[3], box[1], box[3])
-
-            if overlap_x and overlap_y:
-                for y in edges:
-                    if segments_intersect(edge[0], edge[1], y[0], y[1]):
-                        return True
-
-        return False
-
-
-    def is_on_track(self, center: Vector, corners: list[Vector]) -> bool:
-        if (
-            not self.intersects_boundary(corners)
-            and point_in_polygon(center, self._outer_track)
-            and not point_in_polygon(center, self._inner_track)
-        ):
-            return True
-
-        return False
-
-
-    def raycast(self, start: Vector, end: Vector) -> float:
-        min_t: float = 1.0
-        boxes = self._track_edge_boxes
-        min_x, min_y, max_x, max_y = bounding_box([start, end])
-
-        mask = (
-            (boxes[:, 0] <= max_x)
-            & (boxes[:, 2] >= min_x)
-            & (boxes[:, 1] <= max_y)
-            & (boxes[:, 3] >= min_y)
-        )
-
-        for i in np.flatnonzero(mask):
-            edge = self._track_edges[i]
-
-            t = intersection_parameter(start, end, edge[0], edge[1])
-            if t is not None and t < min_t:
-                min_t = t
-
-        return min_t
+    def get_track_length(self) -> float:
+        return self._track_length
